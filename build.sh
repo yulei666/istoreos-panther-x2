@@ -28,14 +28,57 @@ IB="${WORK}/ib"
 log() { echo -e "\033[92m==>\033[0m $*"; }
 die() { echo -e "\033[91m错误：\033[0m$*" >&2; exit 1; }
 
-# fetch <url> <文件> <sha256>：支持断点续传，以校验和判断是否完成
+verified() { [[ -f "$1" ]] && echo "$2  $1" | sha256sum -c --status; }
+
+# fetch <url> <文件> <sha256>：下载小文件并校验，失败就从头重下
 fetch() {
     local i
     for i in 1 2 3 4 5; do
-        [[ -f "$2" ]] && echo "$3  $2" | sha256sum -c --status && return 0
-        curl -fL -sS --retry 3 -C - -o "$2" "$1" || sleep 5
+        verified "$2" "$3" && return 0
+        rm -f "$2"
+        curl -fL -sS --connect-timeout 20 --max-time 300 -o "$2" "$1" || sleep 5
     done
-    [[ -f "$2" ]] && echo "$3  $2" | sha256sum -c --status || die "下载或校验失败：$1"
+    verified "$2" "$3" || die "下载或校验失败：$1"
+}
+
+# fetch_part <url> <文件> <起始> <结束>：下载一段并核对大小
+fetch_part() {
+    local i
+    for i in 1 2 3 4 5 6; do
+        curl -fL -sS --connect-timeout 20 --speed-limit 20000 --speed-time 30 -r "$3-$4" -o "$2" "$1" &&
+            [[ "$(stat -c %s "$2")" == "$(($4 - $3 + 1))" ]] && return 0
+        sleep 3
+    done
+    echo "分段 $3-$4 下载失败：$1" >&2
+    return 1
+}
+
+export -f fetch_part
+
+# fetch_ib <文件名> <文件> <sha256>：分段并行下载大文件，失败就换镜像域名
+fetch_ib() {
+    local host url total size start end n parts="$2.parts"
+    verified "$2" "$3" && return 0
+    for host in fw0 fw fw20 fw0; do
+        url="${IB_URL/fw0/${host}}/$1"
+        rm -rf "$2" "${parts}" && mkdir -p "${parts}"
+        total="$(curl -fL -sS --connect-timeout 20 --max-time 60 -r 0-0 -D - -o /dev/null "${url}" |
+            tr -d '\r' | sed -nE 's#^content-range: bytes 0-0/([0-9]+)$#\1#pI' | tail -n 1)" || true
+        [[ -n "${total}" ]] || { echo "无法获取文件大小：${url}" >&2; continue; }
+        log "从 ${host}.koolcenter.com 下载 $((total / 1048576)) MB"
+        # 镜像会中途断开连接，所以分成 32 小段，同时下载 8 段
+        size=$(((total + 31) / 32))
+        if for ((n = 0; n < 32; n++)); do
+            start=$((n * size)) end=$(((n + 1) * size - 1))
+            ((end < total)) || end=$((total - 1))
+            printf '%s\n' "${url}" "${parts}/$(printf %02d "${n}")" "${start}" "${end}"
+        done | xargs -n 4 -P 8 bash -c 'fetch_part "$@"' _; then
+            cat "${parts}"/* >"$2" && rm -rf "${parts}"
+            verified "$2" "$3" && return 0
+            echo "校验和不符：${url}" >&2
+        fi
+    done
+    die "下载失败：$1"
 }
 
 sum_of() { awk -v f="$1" '{ sub(/^\*/, "", $2) } $2 == f { print $1 }' "${DL}/sha256sums"; }
@@ -50,14 +93,7 @@ prepare_ib() {
     ib_sum="$(sum_of "${IB_NAME}.tar.zst")"
     manifest_sum="$(sum_of "${MANIFEST}")"
     [[ -n "${ib_sum}" && -n "${manifest_sum}" ]] || die "sha256sums 里没有需要的文件"
-    # 上游只保留最新版，旧的缓存文件校验不过就删掉重下
-    local cached="${DL}/${IB_NAME}.tar.zst.sum"
-    if [[ "$(cat "${cached}" 2>/dev/null)" != "${ib_sum}" ]]; then
-        [[ -f "${cached}" ]] && rm -f "${DL}/${IB_NAME}.tar.zst"
-        echo "${ib_sum}" >"${cached}"
-    fi
-    rm -f "${DL}/${MANIFEST}"
-    fetch "${IB_URL}/${IB_NAME}.tar.zst" "${DL}/${IB_NAME}.tar.zst" "${ib_sum}"
+    fetch_ib "${IB_NAME}.tar.zst" "${DL}/${IB_NAME}.tar.zst" "${ib_sum}"
     fetch "${IB_URL}/${MANIFEST}" "${DL}/${MANIFEST}" "${manifest_sum}"
 
     rm -rf "${IB}" && mkdir -p "${IB}"

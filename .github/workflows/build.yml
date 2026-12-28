@@ -28,6 +28,17 @@ jobs:
           sudo apt-get install -y -qq build-essential device-tree-compiler gawk gettext \
             libncurses-dev python3-setuptools rsync unzip zstd
 
+      - name: 查询上游版本
+        id: upstream
+        run: |
+          curl -fL -sS --retry 5 https://fw0.koolcenter.com/iStoreOS/ib/rk3xxx/sha256sums -o /tmp/sums
+          echo "sum=$(awk '/imagebuilder/ { print substr($1, 1, 16) }' /tmp/sums)" >>"${GITHUB_OUTPUT}"
+
+      - uses: actions/cache@v5
+        with:
+          path: dl/*.tar.zst
+          key: ib-${{ steps.upstream.outputs.sum }}
+
       - name: 编译
         run: ./build.sh
 
