@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* Panther X2 with the NPU enabled, selected by "npu=1" in /boot/bootEnv.txt */
+
+#define DT_ENABLE_NPU
+#include "rk3566-panther-x2.dts"

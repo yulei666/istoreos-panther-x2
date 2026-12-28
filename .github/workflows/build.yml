@@ -1,0 +1,58 @@
+name: 编译 iStoreOS for Panther X2
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "发布到 Releases（预发布）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential device-tree-compiler gawk gettext \
+            libncurses-dev python3-setuptools rsync unzip zstd
+
+      - name: 编译
+        run: ./build.sh
+
+      - name: 检查固件
+        run: |
+          sudo apt-get install -y -qq squashfs-tools fdisk
+          ./verify.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: istoreos-panther-x2
+          path: output/
+          compression-level: 0
+
+      - name: 发布
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . output/build.info
+          tag="${version}-${revision}-${GITHUB_RUN_NUMBER}"
+          cat >notes.md <<NOTES
+          - iStoreOS ${version}（${revision}），内核 ${kernel}
+          - 设备：Panther X2（RK3566），写入 TF 卡使用
+          - 测试版，尚未完整验证，不要直接写入正在使用的 eMMC
+          NOTES
+          gh release create "${tag}" output/* --prerelease \
+            --target "${GITHUB_SHA}" --title "iStoreOS ${version} for Panther X2 (${tag})" --notes-file notes.md

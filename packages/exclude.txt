@@ -1,0 +1,23 @@
+# 从 iStoreOS 官方固件清单里去掉的包（每行一个，支持通配符）
+
+# 官方在线升级：官方没有 X2 的固件
+luci-app-ota
+luci-i18n-ota-*
+
+# X2 没有 OLED 屏和风扇
+luci-app-oled
+luci-i18n-oled-*
+luci-app-fan
+luci-i18n-fan-*
+lcdsimple
+
+# 其他芯片专用：RK3588 的 GPU 和 HDMI 输入、RK3328 的 GPU
+kmod-rkgpu-bifrost-csf-coex
+mali-csf-firmware*
+kmod-rockchip-hdmirx
+kmod-rkgpu-mali400
+
+# 交换芯片驱动：X2 只有一个直连网口
+kmod-switch-*
+kmod-swconfig
+swconfig
