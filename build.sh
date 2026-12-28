@@ -32,13 +32,22 @@ verified() { [[ -f "$1" ]] && echo "$2  $1" | sha256sum -c --status; }
 
 # fetch <url> <文件> <sha256>：下载小文件并校验，失败就从头重下
 fetch() {
-    local i
-    for i in 1 2 3 4 5; do
+    local host url
+    # koolcenter 的文件每次换一个镜像域名，其他地址不受影响
+    for host in fw0 fw fw20 fw0 fw fw20; do
         verified "$2" "$3" && return 0
+        url="${1/#https:\/\/fw0./https://${host}.}"
         rm -f "$2"
-        curl -fL -sS --connect-timeout 20 --max-time 300 -o "$2" "$1" || sleep 5
+        if ! curl -fL -sS --connect-timeout 20 --max-time 300 -o "$2" "${url}"; then
+            echo "下载失败，稍后重试：${url}" >&2
+        elif ! verified "$2" "$3"; then
+            echo "校验和不符（$(wc -c <"$2") 字节），稍后重试：${url}" >&2
+        else
+            return 0
+        fi
+        sleep 5
     done
-    verified "$2" "$3" || die "下载或校验失败：$1"
+    die "下载或校验失败：$1"
 }
 
 # fetch_part <url> <文件> <起始> <结束>：下载一段并核对大小
