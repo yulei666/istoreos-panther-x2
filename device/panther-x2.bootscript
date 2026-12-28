@@ -5,9 +5,16 @@ if test -e ${devtype} ${devnum}:1 bootEnv.txt; then
 	env import -t ${kernel_addr_r} ${filesize}
 fi
 
-part uuid ${devtype} ${devnum}:2 uuid
+# This U-Boot restores a stale GPT from the end of a reused card, "part uuid" then
+# returns an ID the kernel does not know. U-Boot and the kernel use the same mmc numbers.
+if test "${devtype}" = "mmc"; then
+	setenv x2_root /dev/mmcblk${devnum}p2
+else
+	part uuid ${devtype} ${devnum}:2 uuid
+	setenv x2_root PARTUUID=${uuid}
+fi
 
-setenv bootargs "console=ttyS2,1500000 earlycon=uart8250,mmio32,0xfe660000 root=PARTUUID=${uuid} rw rootwait ${extraargs}"
+setenv bootargs "console=ttyS2,1500000 earlycon=uart8250,mmio32,0xfe660000 root=${x2_root} rw rootwait ${extraargs}"
 
 # rockchip1.dtb is the same device tree with the NPU enabled
 setenv x2_dtb rockchip0.dtb

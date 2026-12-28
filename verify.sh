@@ -34,6 +34,11 @@ done
 [[ "$(fdtget "${T}/rockchip0.dtb" /npu@fde40000 status)" == "disabled" ]] || bad "默认设备树不应启用 NPU"
 [[ "$(fdtget "${T}/rockchip1.dtb" /npu@fde40000 status)" == "okay" ]] || bad "NPU 设备树没有启用 NPU"
 grep -aq rockchip1.dtb "${T}/boot.scr" || bad "启动脚本不是 X2 的"
+grep -aqF 'root=${x2_root}' "${T}/boot.scr" && grep -aqF '/dev/mmcblk${devnum}p2' "${T}/boot.scr" || bad "启动脚本的根分区设置"
+for f in rockchip0 rockchip1; do
+    [[ "$(fdtget "${T}/${f}.dtb" /aliases mmc0) $(fdtget "${T}/${f}.dtb" /aliases mmc1)" == "/mmc@fe310000 /mmc@fe2b0000" ]] ||
+        bad "${f}.dtb 的 mmc 编号与引导程序不一致"
+done
 [[ "$(dd if="${T}/kernel.img" bs=1 skip=56 count=4 status=none)" == "ARMd" ]] || bad "内核不是 arm64 Image"
 ok "内核、设备树、启动脚本"
 

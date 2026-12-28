@@ -23,6 +23,8 @@ sudo apt-get install build-essential device-tree-compiler gawk gettext git \
 2. X2 断电，插入 TF 卡和网线，再上电。
 3. X2 只有一个网口，默认用 DHCP 从上级路由器获取地址。在上级路由器里查到 IP 后，用浏览器访问。
 
+TF 卡以前写过其他固件也可以直接写入，不需要先清空。
+
 拔掉 TF 卡重新上电，就会回到 eMMC 里原来的系统。
 
 ## GPU 和 NPU
